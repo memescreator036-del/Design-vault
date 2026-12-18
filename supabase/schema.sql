@@ -1,0 +1,16 @@
+create extension if not exists pgcrypto;
+create table if not exists public.admin_users(user_id uuid primary key references auth.users(id) on delete cascade,email text not null unique,created_at timestamptz not null default now());
+create table if not exists public.projects(id uuid primary key default gen_random_uuid(),owner_id uuid not null references auth.users(id) on delete cascade,name text not null,preview_url text not null,source_path text not null,status text not null default 'active' check(status in ('active','archived')),created_at timestamptz not null default now(),updated_at timestamptz not null default now());
+create table if not exists public.share_links(id uuid primary key default gen_random_uuid(),project_id uuid not null references public.projects(id) on delete cascade,owner_id uuid not null references auth.users(id) on delete cascade,token text not null unique,active boolean not null default true,created_at timestamptz not null default now());
+create index if not exists share_links_token_idx on public.share_links(token);
+alter table public.admin_users enable row level security;alter table public.projects enable row level security;alter table public.share_links enable row level security;
+create policy "Admin can read own allowlist entry" on public.admin_users for select to authenticated using(user_id=auth.uid());
+create policy "Allowlisted admins manage projects" on public.projects for all to authenticated using(exists(select 1 from public.admin_users a where a.user_id=auth.uid())) with check(exists(select 1 from public.admin_users a where a.user_id=auth.uid()));
+create policy "Allowlisted admins manage share links" on public.share_links for all to authenticated using(exists(select 1 from public.admin_users a where a.user_id=auth.uid())) with check(exists(select 1 from public.admin_users a where a.user_id=auth.uid()));
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('project-source','project-source',false,52428800,array['application/zip','application/x-zip-compressed']) on conflict(id) do update set public=false,file_size_limit=52428800;
+create policy "Allowlisted admins upload private source" on storage.objects for insert to authenticated with check(bucket_id='project-source' and (storage.foldername(name))[1]=auth.uid()::text and exists(select 1 from public.admin_users a where a.user_id=auth.uid()));
+create policy "Allowlisted admins read private source" on storage.objects for select to authenticated using(bucket_id='project-source' and exists(select 1 from public.admin_users a where a.user_id=auth.uid()));
+create policy "Allowlisted admins delete private source" on storage.objects for delete to authenticated using(bucket_id='project-source' and exists(select 1 from public.admin_users a where a.user_id=auth.uid()));
+-- After creating your own Supabase Auth user, run manually in SQL Editor, replacing values:
+-- insert into public.admin_users(user_id,email) values('YOUR_AUTH_USER_UUID','you@example.com');
+-- Never place the Supabase service-role key in js/config.js or commit it to GitHub.
