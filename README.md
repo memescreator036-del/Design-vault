@@ -19,7 +19,7 @@ This is a real project workspace, not a website builder or automatic ZIP publish
 
 The preview token protects the DesignVault preview route. It does **not** make the destination website private: anyone who obtains the original hosted URL can open it directly. Also, some external sites block iframe embedding; the client page provides an open-in-new-tab fallback. Do not upload confidential client information or production secrets into a public preview site.
 
-The latest code changes are committed to GitHub, but this repository has **not been deployed or integration-tested against the owner's Netlify and Supabase accounts from this chat**. Do not tell a client that the platform is live until the setup and smoke tests below are complete.
+The connected Supabase project (`msgvsmkggydxyjmaqjzv`) now has the DesignVault `admin_users`, `projects`, and `share_links` tables, RLS policies, and private `project-source` bucket applied from this repository's schema. The frontend config now uses that project's URL and public publishable key. The project also contained existing `profiles` and `vault_sites` tables; those were left untouched. **The admin account allowlist, Netlify secret variables, deployment, and live end-to-end testing are still outstanding.** Do not tell a client the platform is live until those steps and smoke tests are complete.
 
 ## Setup and launch
 
