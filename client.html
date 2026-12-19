@@ -1,1 +1,36 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Website preview — DesignVault</title><link rel="stylesheet" href="/styles.css"></head><body><div id="app" class="center"><div class="panel"><h2>Loading preview…</h2><p class="muted">Checking this share link.</p></div></div><script>const token=location.pathname.split('/').filter(Boolean).pop();fetch('/.netlify/functions/preview?token='+encodeURIComponent(token)).then(r=>r.ok?r.json():Promise.reject()).then(p=>{document.title=p.name+' — Website preview';document.getElementById('app').className='preview';document.getElementById('app').innerHTML='<div class="previewbar"><b>'+String(p.name).replace(/[<>]/g,'')+' · Client preview</b><span>DesignVault</span></div><iframe title="Website client preview" src="'+p.preview_url.replace(/"/g,'&quot;')+'" allow="fullscreen"></iframe>'}).catch(()=>document.getElementById('app').innerHTML='<div class="panel"><h1 style="font-size:32px">Preview link unavailable</h1><p class="muted">This link may be invalid, disabled, or deleted. Please ask the designer for a new link.</p></div>');</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Website preview — DesignVault</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="app" class="center"><div class="panel"><h2>Loading client preview…</h2><p class="muted">Checking this share link.</p></div></div>
+<script>
+(async()=>{
+  const app=document.getElementById('app');
+  const token=location.pathname.split('/').filter(Boolean).pop()||'';
+  if(!/^[a-f0-9]{48}$/.test(token)){showError();return;}
+  try{
+    const response=await fetch('/.netlify/functions/preview?token='+encodeURIComponent(token),{headers:{accept:'application/json'},cache:'no-store'});
+    if(!response.ok)throw new Error('not available');
+    const project=await response.json();
+    const site=new URL(project.preview_url);
+    if(site.protocol!=='https:')throw new Error('invalid site');
+    document.title=project.name+' — Client website preview';
+    app.className='preview';
+    app.replaceChildren();
+    const bar=document.createElement('header');bar.className='previewbar';
+    const name=document.createElement('strong');name.textContent=project.name+' · Client preview';
+    const brand=document.createElement('span');brand.textContent='DesignVault';
+    bar.append(name,brand);
+    const frame=document.createElement('iframe');frame.title='Website preview for '+project.name;frame.src=site.href;frame.loading='eager';frame.referrerPolicy='no-referrer';frame.allow='fullscreen';
+    const fallback=document.createElement('a');fallback.className='button';fallback.href=site.href;fallback.target='_blank';fallback.rel='noopener noreferrer';fallback.textContent='Open website in a new tab';
+    const note=document.createElement('div');note.className='previewbar';note.style.top='44px';note.style.background='#171b2a';note.style.justifyContent='center';note.textContent='If the website does not display inside this preview, open it in a new tab.';
+    app.append(bar,frame,note,fallback);
+  }catch(e){showError();}
+  function showError(){app.className='center';const panel=document.createElement('section');panel.className='panel';const title=document.createElement('h1');title.style.fontSize='32px';title.textContent='Preview link unavailable';const message=document.createElement('p');message.className='muted';message.textContent='This link may be invalid, revoked, or the project may have been removed. Please ask the designer for a new link.';panel.append(title,message);app.replaceChildren(panel);}
+})();
+</script>
+</body></html>
