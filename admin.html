@@ -1,11 +1,94 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin — DesignVault</title><link rel="stylesheet" href="/styles.css"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/js/config.js"></script></head><body><main class="wrap"><nav><a class="brand" href="/">Design<span>Vault</span></a><a href="/">Home</a></nav><div id="app" class="panel"><h1 style="font-size:36px;letter-spacing:-1px">Admin workspace</h1><p class="muted">Sign in to manage projects and client previews.</p><label>Email</label><input id="email" type="email" autocomplete="username"><label>Password</label><input id="password" type="password" autocomplete="current-password"><button id="login">Sign in</button><p id="msg" class="muted"></p></div></main><script>
-const cfg=window.DV_CONFIG;const msg=document.getElementById('msg');let sb;try{sb=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey)}catch(e){msg.textContent='Set your Supabase URL and anon key in js/config.js first.'}
-document.getElementById('login').onclick=async()=>{if(!sb){msg.textContent='Configure Supabase first.';return}msg.textContent='Signing in…';const {data,error}=await sb.auth.signInWithPassword({email:email.value,password:password.value});if(error){msg.textContent=error.message;return}const {data:adm,error:ae}=await sb.from('admin_users').select('user_id').eq('user_id',data.user.id).maybeSingle();if(ae||!adm){await sb.auth.signOut();msg.textContent='This account is not on the DesignVault admin allowlist.';return}dashboard()};
-async function dashboard(){document.getElementById('app').innerHTML='<h1 style="font-size:36px;letter-spacing:-1px">Projects workspace</h1><p class="muted">Original ZIPs stay in private storage. Client links open the published preview URL.</p><button id="logout">Sign out</button><div class="panel"><h2>New project</h2><label>Project / client name</label><input id="name"><label>Published website preview URL (https://…)</label><input id="url" type="url" placeholder="https://your-demo.netlify.app"><label>Original website ZIP</label><input id="zip" type="file" accept=".zip,application/zip"><button id="save">Save project & create share link</button><p id="m" class="muted"></p></div><h2>Your projects</h2><div id="projects">Loading…</div>';document.getElementById('logout').onclick=async()=>{await sb.auth.signOut();location.reload()};document.getElementById('save').onclick=save;load()};
-async function save(){const m=document.getElementById('m'),name=document.getElementById('name').value.trim(),url=document.getElementById('url').value.trim(),file=document.getElementById('zip').files[0];if(!name||!url||!file){m.textContent='Enter project name, preview URL, and source ZIP.';return}if(!/^https:\/\//i.test(url)||!file.name.toLowerCase().endsWith('.zip')){m.textContent='Use a secure https preview URL and a .zip source file.';return}m.textContent='Uploading private source…';const {data:u}=await sb.auth.getUser();const path=u.user.id+'/'+crypto.randomUUID()+'-'+file.name;const up=await sb.storage.from('project-source').upload(path,file,{contentType:'application/zip',upsert:false});if(up.error){m.textContent=up.error.message;return}const ins=await sb.from('projects').insert({owner_id:u.user.id,name,preview_url:url,source_path:path,status:'active'}).select('id').single();if(ins.error){m.textContent='Project save failed: '+ins.error.message;return}const token=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');const sh=await sb.from('share_links').insert({project_id:ins.data.id,owner_id:u.user.id,token,active:true});if(sh.error){m.textContent='Project saved but share link failed: '+sh.error.message;return}m.textContent='Saved! Share link: '+location.origin+'/p/'+token;await load()}
-async function load(){const {data,error}=await sb.from('projects').select('id,name,preview_url,source_path,created_at').order('created_at',{ascending:false});const box=document.getElementById('projects');if(error){box.textContent=error.message;return}box.innerHTML=data.length?data.map(p=>'<article class="project"><b>'+esc(p.name)+'</b><p class="muted">'+esc(p.preview_url)+'</p><div class="row"><button onclick="share(\''+p.id+'\')">Create new client link</button><button onclick="downloadSource(\''+p.source_path+'\')">Download original ZIP</button><button class="danger" onclick="removeProject(\''+p.id+'\',\''+p.source_path+'\')">Delete</button></div><p id="link-'+p.id+'" class="status"></p></article>').join(''):'<p class="muted">No projects yet.</p>'}
-window.share=async id=>{const {data:u}=await sb.auth.getUser(),token=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');const r=await sb.from('share_links').insert({project_id:id,owner_id:u.user.id,token,active:true});document.getElementById('link-'+id).textContent=r.error?r.error.message:location.origin+'/p/'+token};
-window.downloadSource=async path=>{const r=await sb.storage.from('project-source').createSignedUrl(path,60);if(r.error){alert(r.error.message);return}location.href=r.data.signedUrl};
-window.removeProject=async(id,path)=>{if(!confirm('Delete project and its share links?'))return;await sb.from('share_links').delete().eq('project_id',id);await sb.from('projects').delete().eq('id',id);await sb.storage.from('project-source').remove([path]);await load()};
-function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Admin — DesignVault</title>
+<link rel="stylesheet" href="/styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/js/config.js"></script>
+</head>
+<body><main class="wrap"><nav><a class="brand" href="/">Design<span>Vault</span></a><a href="/">Home</a></nav>
+<div id="app" class="panel"><h1 style="font-size:36px;letter-spacing:-1px">Admin workspace</h1><p class="muted">Sign in to manage projects, private source archives, and client preview links.</p>
+<label for="email">Email</label><input id="email" type="email" autocomplete="username">
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+<button id="login">Sign in</button><p id="msg" class="muted" role="status"></p></div></main>
+<script>
+(() => {
+  const cfg = window.DV_CONFIG || {};
+  const app = document.getElementById('app');
+  const msg = document.getElementById('msg');
+  let sb;
+  const say = (el, text) => { el.textContent = text; };
+  const make = (tag, text, className) => { const el = document.createElement(tag); if(text !== undefined) el.textContent = text; if(className) el.className = className; return el; };
+  try {
+    if (!cfg.supabaseUrl || cfg.supabaseUrl.includes('YOUR-PROJECT') || !cfg.supabaseAnonKey || cfg.supabaseAnonKey.includes('YOUR_SUPABASE')) throw new Error('Supabase is not configured yet. Add your project URL and public anon key in js/config.js.');
+    sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  } catch(e) { say(msg, e.message); }
+
+  document.getElementById('login').addEventListener('click', async () => {
+    if(!sb) return;
+    say(msg, 'Signing in…');
+    const {data, error} = await sb.auth.signInWithPassword({email:document.getElementById('email').value.trim(),password:document.getElementById('password').value});
+    if(error){say(msg,error.message);return;}
+    const {data:admin,error:adminError}=await sb.from('admin_users').select('user_id').eq('user_id',data.user.id).maybeSingle();
+    if(adminError || !admin){await sb.auth.signOut();say(msg,'This account is not on the DesignVault admin allowlist.');return;}
+    await dashboard();
+  });
+
+  async function dashboard(){
+    app.replaceChildren();
+    app.append(make('h1','Projects workspace'));
+    app.append(make('p','Your source ZIP files are kept in private Supabase Storage. Clients receive a revocable preview link.','muted'));
+    const logout=make('button','Sign out'); logout.addEventListener('click',async()=>{await sb.auth.signOut();location.reload();}); app.append(logout);
+    const form=make('section',undefined,'panel');form.append(make('h2','Add a website project'));
+    const name=make('input');name.id='project-name';name.maxLength=120;name.placeholder='Client / project name';name.required=true;
+    const url=make('input');url.type='url';url.placeholder='https://your-published-site.netlify.app';url.required=true;
+    const zip=make('input');zip.type='file';zip.accept='.zip,application/zip';
+    form.append(make('label','Project or client name'),name,make('label','Already-published HTTPS website URL'),url,make('label','Original website ZIP (max 50 MB)'),zip);
+    const save=make('button','Save project and create client link');const status=make('p','','muted');status.setAttribute('role','status');
+    save.addEventListener('click',async()=>{
+      const projectName=name.value.trim(),siteUrl=url.value.trim(),file=zip.files[0];
+      if(!projectName||!siteUrl||!file){say(status,'Enter a project name, HTTPS website URL, and ZIP file.');return;}
+      let parsed;try{parsed=new URL(siteUrl);}catch{say(status,'Please enter a valid website URL.');return;}
+      if(parsed.protocol!=='https:'){say(status,'Only HTTPS website URLs are accepted.');return;}
+      if(!file.name.toLowerCase().endsWith('.zip')||file.size>50*1024*1024){say(status,'Choose a ZIP file under 50 MB.');return;}
+      save.disabled=true;say(status,'Uploading ZIP to private storage…');
+      const {data:userData,error:userError}=await sb.auth.getUser();
+      if(userError||!userData.user){say(status,'Your session expired. Please sign in again.');save.disabled=false;return;}
+      const path=userData.user.id+'/'+crypto.randomUUID()+'-'+file.name;
+      const upload=await sb.storage.from('project-source').upload(path,file,{contentType:'application/zip',upsert:false});
+      if(upload.error){say(status,'Upload failed: '+upload.error.message);save.disabled=false;return;}
+      const project=await sb.from('projects').insert({owner_id:userData.user.id,name:projectName,preview_url:parsed.href,source_path:path,status:'active'}).select('id').single();
+      if(project.error){await sb.storage.from('project-source').remove([path]);say(status,'Project save failed: '+project.error.message);save.disabled=false;return;}
+      const token=newToken();
+      const share=await sb.from('share_links').insert({project_id:project.data.id,owner_id:userData.user.id,token,active:true});
+      if(share.error){say(status,'Project saved, but link creation failed: '+share.error.message+' Create a link from the project card.');}
+      else {const link=location.origin+'/p/'+token;say(status,'Project saved. Client link: '+link);const copy=make('button','Copy client link');copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(link);say(status,'Link copied.');}catch{say(status,link);}});status.append(copy);}
+      name.value='';url.value='';zip.value='';save.disabled=false;await loadProjects();
+    });
+    form.append(save,status);app.append(form,make('h2','Saved projects'));const list=make('div');list.id='projects-list';list.textContent='Loading projects…';app.append(list);await loadProjects();
+  }
+  function newToken(){return Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');}
+  async function loadProjects(){
+    const box=document.getElementById('projects-list');if(!box)return;
+    box.textContent='Loading…';
+    const {data,error}=await sb.from('projects').select('id,name,preview_url,source_path,status,created_at').order('created_at',{ascending:false});
+    if(error){say(box,'Could not load projects: '+error.message);return;}
+    box.replaceChildren();
+    if(!data.length){box.append(make('p','No projects saved yet.','muted'));return;}
+    for(const p of data){
+      const card=make('article',undefined,'project');card.append(make('h3',p.name),make('p',p.preview_url,'muted'),make('p','Status: '+p.status,'status'));
+      const actions=make('div',undefined,'row');
+      const newLink=make('button','Create new client link');newLink.addEventListener('click',async()=>{const {data:user}=await sb.auth.getUser();const token=newToken();const r=await sb.from('share_links').insert({project_id:p.id,owner_id:user.user.id,token,active:true});if(r.error){say(linkArea,r.error.message);return;}const href=location.origin+'/p/'+token;say(linkArea,href);});
+      const download=make('button','Download original ZIP');download.addEventListener('click',async()=>{const r=await sb.storage.from('project-source').createSignedUrl(p.source_path,60);if(r.error){say(linkArea,r.error.message);return;}location.href=r.data.signedUrl;});
+      const archive=make('button',p.status==='active'?'Archive project':'Reactivate project');archive.addEventListener('click',async()=>{const r=await sb.from('projects').update({status:p.status==='active'?'archived':'active'}).eq('id',p.id);if(r.error){say(linkArea,r.error.message);return;}await loadProjects();});
+      const del=make('button','Delete project','danger');del.addEventListener('click',async()=>{if(!confirm('Delete this project, all share links, and its stored ZIP? This cannot be undone.'))return;const links=await sb.from('share_links').delete().eq('project_id',p.id);if(links.error){say(linkArea,links.error.message);return;}const project=await sb.from('projects').delete().eq('id',p.id);if(project.error){say(linkArea,project.error.message);return;}const storage=await sb.storage.from('project-source').remove([p.source_path]);if(storage.error){say(linkArea,'Project removed; ZIP cleanup reported: '+storage.error.message);return;}await loadProjects();});
+      actions.append(newLink,download,archive,del);card.append(actions);
+      const linkArea=make('p','','status');linkArea.setAttribute('role','status');card.append(linkArea);
+      const links=await sb.from('share_links').select('id,token,active,created_at').eq('project_id',p.id).order('created_at',{ascending:false});
+      if(links.error){card.append(make('p','Could not load links: '+links.error.message,'muted'));}
+      else if(links.data.length){card.append(make('h4','Client links'));for(const l of links.data){const row=make('div',undefined,'row');const info=make('span',(l.active?'Active · ':'Revoked · ')+location.origin+'/p/'+l.token,'muted');row.append(info);if(l.active){const revoke=make('button','Revoke link','danger');revoke.addEventListener('click',async()=>{const r=await sb.from('share_links').update({active:false}).eq('id',l.id);if(r.error){say(linkArea,r.error.message);return;}await loadProjects();});row.append(revoke);}card.append(row);}}
+      box.append(card);
+    }
+  }
+})();
 </script></body></html>
