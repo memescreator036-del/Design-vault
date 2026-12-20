@@ -10,7 +10,7 @@
 <div id="app" class="panel"><h1 style="font-size:36px;letter-spacing:-1px">Admin workspace</h1><p class="muted">Sign in to manage projects, private source archives, and client preview links.</p>
 <label for="email">Email</label><input id="email" type="email" autocomplete="username">
 <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
-<button id="login">Sign in</button><p id="msg" class="muted" role="status"></p></div></main>
+<button id="login">Sign in</button><p><a href="/password-recovery.html">Forgot password?</a></p><p id="msg" class="muted" role="status"></p></div></main>
 <script>
 (() => {
   const cfg = window.DV_CONFIG || {};
@@ -23,6 +23,28 @@
     if (!cfg.supabaseUrl || cfg.supabaseUrl.includes('YOUR-PROJECT') || !cfg.supabaseAnonKey || cfg.supabaseAnonKey.includes('YOUR_SUPABASE')) throw new Error('Supabase is not configured yet. Add your project URL and public anon key in js/config.js.');
     sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
   } catch(e) { say(msg, e.message); }
+
+  // Supabase recovery links return to this page; allow the user to set a new password.
+  sb?.auth.onAuthStateChange(async (event, session) => {
+    if (event !== 'PASSWORD_RECOVERY' || !session?.user) return;
+    app.replaceChildren();
+    app.append(make('h1','Set a new admin password'));
+    app.append(make('p','Choose a new password for your DesignVault account.','muted'));
+    const next=make('input'); next.type='password'; next.autocomplete='new-password'; next.minLength=8; next.placeholder='New password (at least 8 characters)';
+    const confirm=make('input'); confirm.type='password'; confirm.autocomplete='new-password'; confirm.minLength=8; confirm.placeholder='Confirm new password';
+    const save=make('button','Update password'); const status=make('p','','muted'); status.setAttribute('role','status');
+    save.addEventListener('click',async()=>{
+      if(next.value.length<8){say(status,'Use at least 8 characters.');return;}
+      if(next.value!==confirm.value){say(status,'The passwords do not match.');return;}
+      save.disabled=true;say(status,'Updating password…');
+      const result=await sb.auth.updateUser({password:next.value});
+      if(result.error){say(status,'Password update failed: '+result.error.message);save.disabled=false;return;}
+      say(status,'Password updated. You can now sign in with your new password.');
+      await sb.auth.signOut();
+      const back=make('a','Return to admin sign in');back.href='/admin';app.append(back);
+    });
+    app.append(make('label','New password'),next,make('label','Confirm new password'),confirm,save,status);
+  });
 
   document.getElementById('login').addEventListener('click', async () => {
     if(!sb) return;
