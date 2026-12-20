@@ -4,6 +4,9 @@ DesignVault is a private project workspace for website work: it stores original 
 
 ## What the repository now contains
 
+- Customer-facing DesignVault showroom homepage with responsive product/service categories, category filters, solution inquiry CTAs, custom project brief form, and moderated public comment area.
+- Supabase tables and RLS additions for customer project requests and pending/approved showroom comments (see the additional SQL at the end of `supabase/schema.sql`).
+
 - Supabase email/password sign-in and admin allowlist check.
 - Admin project creation and listing.
 - Original ZIP upload to a private Supabase Storage bucket (50 MB limit).
@@ -53,6 +56,13 @@ The connected Supabase project (`msgvsmkggydxyjmaqjzv`) now has the DesignVault 
 - `supabase/schema.sql` — tables, RLS, and private source bucket policies
 - `netlify/functions/preview.mjs` — server-side share-token validation and project lookup
 - `netlify.toml` — hosting and clean URL routes
+
+## Showroom launch checklist
+
+- Run the new customer-request and showroom-comment SQL at the end of `supabase/schema.sql` in the connected Supabase SQL Editor; inspect the current schema first and confirm the policies apply cleanly.
+- Sign in to `/admin` with an allowlisted admin account and confirm it can read `customer_requests` and moderate `showroom_comments` (the current admin screen still needs a requests/comments moderation panel to make this convenient).
+- Add server-side anti-spam/rate limiting and a privacy notice before promoting public intake broadly. The current public form writes through Supabase anon key and RLS; do not treat that as a complete abuse-prevention layer.
+- Verify order-request insertion and pending comment submission with a test entry, then remove the test data and approve a sample comment.
 
 ## Remaining launch work
 
