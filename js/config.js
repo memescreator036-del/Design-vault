@@ -1,2 +1,2 @@
 // Public Supabase project settings only. Never add the service-role key here.
-window.DV_CONFIG={supabaseUrl:"https://ykvbuudlrwdnhgwraqmv.supabase.co",supabaseAnonKey:"sb_publishable_dma-FcR-Gyb1PrRKU8-oUg_7eDCCbSC"};
+window.DV_CONFIG={supabaseUrl:"https://ykvbuudlrwdnhgwraqmv.supabase.co",supabaseAnonKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlrdmJ1dWRscndkbmhnd3JhcW12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxNjgzMzEsImV4cCI6MjExMzc0NDMzMX0.Y6pp9DToPbf2ZoYBL5ozRg-gToaGD0wJbQbc897m8iM"};
